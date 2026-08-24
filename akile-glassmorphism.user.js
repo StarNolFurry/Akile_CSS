@@ -1,21 +1,371 @@
 // ==UserScript==
 // @name         Akile Console 毛玻璃卡片美化
 // @namespace    https://akile.ai/
-// @version      1.2.0
+// @version      1.3.0
 // @description  在 akile.ai/console 后台将卡片样式改为毛玻璃效果，支持自定义远程背景图片与昼夜主题切换
 // @author       StarNol
 // @match        https://akile.ai/console*
 // @run-at       document-start
 // @grant        GM_addStyle
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_registerMenuCommand
 // ==/UserScript==
 
 (function () {
     'use strict';
 
     /* ============================================================
-     *  配置区：远程网页背景图片地址（留空使用默认渐变）
+     *  配置区：默认背景图片地址（留空使用默认渐变）
+     *  可通过油猴菜单 "Setting - 背景图片" 实时修改，无需编辑脚本
      * ============================================================ */
-    const REMOTE_BACKGROUND_IMAGE = 'https://www.cloudewl.cn/view.php/a79578277c6ab8cf7dbfb46a749a976f.jpg'; // 例: 'https://example.com/bg.jpg'
+    const DEFAULT_BACKGROUND_IMAGE = 'https://www.cloudewl.cn/view.php/a79578277c6ab8cf7dbfb46a749a976f.jpg';
+
+    // 背景预设：菜单中的快捷选项
+    const BG_PRESETS = [
+        { label: '默认渐变背景', value: '' },
+        { label: '作者图片', value: 'https://www.cloudewl.cn/view.php/a79578277c6ab8cf7dbfb46a749a976f.jpg' },
+        { label: '随机福瑞', value: 'https://api.furry.ist/furry-img/' },
+        { label: '每日bing', value: 'https://uapis.cn/api/v1/image/bing-daily' },
+        { label: '自定义图片', value: '__custom__' }
+    ];
+
+    // 读取背景图片：
+    // - 未设置过（null）→ 使用默认图片
+    // - 显式设置为空字符串 → 使用渐变背景
+    // - 显式设置为 URL → 使用该 URL
+    function getBackgroundImage() {
+        if (typeof GM_getValue !== 'function') {
+            return DEFAULT_BACKGROUND_IMAGE;
+        }
+        const saved = GM_getValue('akile_bg_image', null);
+        if (saved === null) {
+            // 从未设置过，使用默认图片
+            return DEFAULT_BACKGROUND_IMAGE;
+        }
+        // 用户显式设置（空字符串表示用渐变）
+        return saved;
+    }
+
+    // 油猴菜单：设置背景图片（毛玻璃弹窗）
+    function setBackgroundImage() {
+        showBackgroundModal();
+    }
+
+    // 毛玻璃模态框：居中显示，自适应明暗主题
+    function showBackgroundModal() {
+        // 防止重复打开
+        if (document.getElementById('akile-bg-modal')) return;
+
+        const current = getBackgroundImage();
+
+        // 遮罩层
+        const overlay = document.createElement('div');
+        overlay.id = 'akile-bg-modal';
+        overlay.setAttribute('data-akile-theme', document.documentElement.getAttribute('data-akile-theme') || 'light');
+
+        // 亮色/暗色主题判断
+        const isDark = overlay.getAttribute('data-akile-theme') === 'dark';
+
+        // 模态框样式（毛玻璃，自适应明暗）
+        overlay.style.cssText = `
+            position: fixed !important;
+            inset: 0 !important;
+            z-index: 2147483647 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            background: rgba(0, 0, 0, 0.35) !important;
+            backdrop-filter: blur(4px) !important;
+            -webkit-backdrop-filter: blur(4px) !important;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif !important;
+        `;
+
+        // 弹窗容器
+        const modal = document.createElement('div');
+        modal.style.cssText = `
+            width: min(440px, 90vw) !important;
+            padding: 24px !important;
+            border-radius: 16px !important;
+            background: var(--akile-glass-bg, rgba(255,255,255,0.55)) !important;
+            backdrop-filter: blur(20px) saturate(180%) !important;
+            -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+            border: 1px solid var(--akile-glass-border, rgba(255,255,255,0.35)) !important;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.25) !important;
+            color: ${isDark ? '#fff' : '#1a1a1a'} !important;
+            box-sizing: border-box !important;
+            animation: akileModalIn 0.18s ease-out !important;
+        `;
+
+        // 标题
+        const title = document.createElement('div');
+        title.textContent = '背景图片设置';
+        title.style.cssText = `
+            font-size: 17px !important;
+            font-weight: 600 !important;
+            margin-bottom: 6px !important;
+            color: ${isDark ? '#fff' : '#1a1a1a'} !important;
+            line-height: 1.4 !important;
+        `;
+
+        // 描述
+        const desc = document.createElement('div');
+        desc.textContent = '选择预设或自定义图片 URL';
+        desc.style.cssText = `
+            font-size: 13px !important;
+            opacity: 0.7 !important;
+            margin-bottom: 12px !important;
+            color: ${isDark ? '#fff' : '#1a1a1a'} !important;
+            line-height: 1.5 !important;
+        `;
+
+        // 预设选择框
+        const select = document.createElement('select');
+        select.style.cssText = `
+            width: 100% !important;
+            padding: 10px 12px !important;
+            font-size: 14px !important;
+            border-radius: 10px !important;
+            border: 1px solid ${isDark ? 'rgba(255,255,255,0.18)' : 'rgba(128,128,128,0.3)'} !important;
+            background: ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.5)'} !important;
+            color: ${isDark ? '#fff' : '#1a1a1a'} !important;
+            box-sizing: border-box !important;
+            outline: none !important;
+            font-family: inherit !important;
+            cursor: pointer !important;
+            appearance: none !important;
+            -webkit-appearance: none !important;
+            background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='${isDark ? '%23ffffff' : '%23333333'}'><path d='M6 8L2 4h8z'/></svg>") !important;
+            background-repeat: no-repeat !important;
+            background-position: right 12px center !important;
+            padding-right: 32px !important;
+        `;
+        // select 的 option 样式（背景需要跟随主题，仅注入一次）
+        if (!document.getElementById('akile-modal-option-style')) {
+            const optionStyle = document.createElement('style');
+            optionStyle.id = 'akile-modal-option-style';
+            optionStyle.textContent = `
+                #akile-bg-modal option {
+                    background: ${isDark ? '#1f1f1f' : '#ffffff'};
+                    color: ${isDark ? '#fff' : '#1a1a1a'};
+                }
+            `;
+            (document.head || document.documentElement).appendChild(optionStyle);
+        }
+
+        // 填充选项
+        BG_PRESETS.forEach(preset => {
+            const opt = document.createElement('option');
+            opt.value = preset.value;
+            opt.textContent = preset.label;
+            select.appendChild(opt);
+        });
+
+        // 判断当前值对应哪个预设
+        const findMatchingPreset = (val) => {
+            if (!val) return '';
+            return BG_PRESETS.find(p => p.value !== '__custom__' && p.value === val)
+                ? val
+                : '__custom__';
+        };
+        const initialSelectValue = findMatchingPreset(current);
+        select.value = initialSelectValue;
+        const initialIsCustom = initialSelectValue === '__custom__';
+
+        // 输入框
+        const input = document.createElement('input');
+        input.type = 'url';
+        input.value = current;
+        input.placeholder = 'https://example.com/bg.jpg';
+        input.style.cssText = `
+            width: 100% !important;
+            padding: 10px 12px !important;
+            font-size: 14px !important;
+            border-radius: 10px !important;
+            border: 1px solid ${isDark ? 'rgba(255,255,255,0.18)' : 'rgba(128,128,128,0.3)'} !important;
+            background: ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.5)'} !important;
+            color: ${isDark ? '#fff' : '#1a1a1a'} !important;
+            box-sizing: border-box !important;
+            outline: none !important;
+            transition: border-color 0.15s !important;
+            font-family: inherit !important;
+        `;
+
+        // 输入框外层容器：通过 max-height / opacity / margin-top 实现展开/收起动画
+        // 初始状态直接设置为对应值（首次渲染不会触发 transition）
+        const inputWrapper = document.createElement('div');
+        inputWrapper.style.cssText = `
+            overflow: hidden;
+            max-height: ${initialIsCustom ? '80px' : '0'};
+            opacity: ${initialIsCustom ? '1' : '0'};
+            margin-top: ${initialIsCustom ? '10px' : '0'};
+            transition: max-height 0.25s ease, opacity 0.2s ease, margin-top 0.25s ease;
+        `;
+        inputWrapper.appendChild(input);
+
+        // 根据 select 选项同步 input 状态与 wrapper 显隐
+        const syncInputState = () => {
+            const v = select.value;
+            if (v === '__custom__') {
+                // 自定义：显示输入框
+                input.disabled = false;
+                inputWrapper.style.maxHeight = '80px';
+                inputWrapper.style.opacity = '1';
+                inputWrapper.style.marginTop = '10px';
+                // 若当前 input 值是某个预设值，清空以方便输入新 URL
+                const presetVals = BG_PRESETS.filter(p => p.value && p.value !== '__custom__').map(p => p.value);
+                if (presetVals.includes(input.value)) {
+                    input.value = '';
+                }
+                setTimeout(() => input.focus(), 0);
+            } else {
+                // 预设：填入对应 URL 并隐藏输入框
+                input.value = v;
+                input.disabled = true;
+                inputWrapper.style.maxHeight = '0';
+                inputWrapper.style.opacity = '0';
+                inputWrapper.style.marginTop = '0';
+            }
+        };
+        select.addEventListener('change', syncInputState);
+        // 初始化 input 状态（不触发动画，因 wrapper 初始 cssText 已设置好对应状态）
+        const v0 = select.value;
+        if (v0 === '__custom__') {
+            input.disabled = false;
+        } else {
+            input.value = v0;
+            input.disabled = true;
+        }
+
+        input.addEventListener('focus', () => {
+            input.style.borderColor = '#667eea';
+        });
+        input.addEventListener('blur', () => {
+            input.style.borderColor = isDark ? 'rgba(255,255,255,0.18)' : 'rgba(128,128,128,0.3)';
+        });
+
+        // 按钮容器
+        const btnRow = document.createElement('div');
+        btnRow.style.cssText = `
+            display: flex !important;
+            justify-content: flex-end !important;
+            gap: 8px !important;
+            margin-top: 16px !important;
+        `;
+
+        // 取消按钮
+        const btnCancel = document.createElement('button');
+        btnCancel.textContent = '取消';
+        btnCancel.style.cssText = `
+            padding: 8px 16px !important;
+            font-size: 14px !important;
+            border-radius: 8px !important;
+            border: 1px solid rgba(128,128,128,0.3) !important;
+            background: transparent !important;
+            color: inherit !important;
+            cursor: pointer !important;
+            font-family: inherit !important;
+            transition: background 0.15s !important;
+        `;
+        btnCancel.addEventListener('mouseenter', () => {
+            btnCancel.style.background = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)';
+        });
+        btnCancel.addEventListener('mouseleave', () => {
+            btnCancel.style.background = 'transparent';
+        });
+
+        // 保存按钮
+        const btnSave = document.createElement('button');
+        btnSave.textContent = '保存';
+        btnSave.style.cssText = `
+            padding: 8px 18px !important;
+            font-size: 14px !important;
+            font-weight: 500 !important;
+            border-radius: 8px !important;
+            border: none !important;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+            color: #fff !important;
+            cursor: pointer !important;
+            font-family: inherit !important;
+            transition: opacity 0.15s, transform 0.15s !important;
+        `;
+        btnSave.addEventListener('mouseenter', () => {
+            btnSave.style.opacity = '0.9';
+        });
+        btnSave.addEventListener('mouseleave', () => {
+            btnSave.style.opacity = '1';
+        });
+
+        btnRow.appendChild(btnCancel);
+        btnRow.appendChild(btnSave);
+
+        modal.appendChild(title);
+        modal.appendChild(desc);
+        modal.appendChild(select);
+        modal.appendChild(inputWrapper);
+        modal.appendChild(btnRow);
+        overlay.appendChild(modal);
+
+        // 动画 keyframes（一次性注入）
+        if (!document.getElementById('akile-modal-anim')) {
+            const animStyle = document.createElement('style');
+            animStyle.id = 'akile-modal-anim';
+            animStyle.textContent = `
+                @keyframes akileModalIn {
+                    from { opacity: 0; transform: scale(0.96) translateY(8px); }
+                    to { opacity: 1; transform: scale(1) translateY(0); }
+                }
+            `;
+            (document.head || document.documentElement).appendChild(animStyle);
+        }
+
+        // 关闭逻辑
+        const closeModal = () => {
+            overlay.remove();
+            document.removeEventListener('keydown', onKey);
+        };
+        const onKey = (e) => {
+            if (e.key === 'Escape') {
+                closeModal();
+            } else if (e.key === 'Enter' && document.activeElement === input) {
+                saveAndClose();
+            }
+        };
+        const saveAndClose = () => {
+            const trimmed = input.value.trim();
+            if (typeof GM_setValue === 'function') {
+                GM_setValue('akile_bg_image', trimmed);
+            }
+            closeModal();
+            // 立即重新注入样式以应用新背景
+            injectStyles();
+            applyThemeIfChanged();
+        };
+
+        btnSave.addEventListener('click', saveAndClose);
+        btnCancel.addEventListener('click', closeModal);
+        // 点击遮罩空白处关闭
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) closeModal();
+        });
+        document.addEventListener('keydown', onKey);
+
+        document.body.appendChild(overlay);
+        // 自动聚焦：自定义模式聚焦输入框，预设模式聚焦选择框
+        setTimeout(() => {
+            if (select.value === '__custom__') {
+                input.focus();
+                input.select();
+            } else {
+                select.focus();
+            }
+        }, 50);
+    }
+
+    // 注册油猴菜单命令
+    if (typeof GM_registerMenuCommand === 'function') {
+        GM_registerMenuCommand('Setting', setBackgroundImage);
+    }
     /* ============================================================ */
 
     // 毛玻璃参数
@@ -98,8 +448,8 @@
         if (style.parentNode !== parent || parent.lastChild !== style) {
             parent.appendChild(style);
         }
-        const bgPart = REMOTE_BACKGROUND_IMAGE
-            ? `background: url('${REMOTE_BACKGROUND_IMAGE}') center/cover no-repeat fixed;`
+        const bgPart = getBackgroundImage()
+            ? `background: url('${getBackgroundImage()}') center/cover no-repeat fixed;`
             : `background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);`;
 
         style.textContent = `
