@@ -5,7 +5,6 @@
 // @description  在 akile.ai/console 后台将卡片样式改为毛玻璃效果，支持自定义远程背景图片与昼夜主题切换
 // @author       StarNol
 // @match        https://akile.ai/console*
-// @match        https://*.akile.ai/console*
 // @run-at       document-start
 // @grant        GM_addStyle
 // ==/UserScript==
