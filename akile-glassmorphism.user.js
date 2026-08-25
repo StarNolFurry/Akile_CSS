@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Akile Console 毛玻璃卡片美化
 // @namespace    https://akile.ai/
-// @version      1.3.0
+// @version      1.3.1
 // @description  在 akile.ai/console 后台将卡片样式改为毛玻璃效果，支持自定义远程背景图片与昼夜主题切换
 // @author       StarNol
-// @match        https://akile.ai/console*
+// @match        https://akile.ai/*
 // @run-at       document-start
 // @grant        GM_addStyle
 // @grant        GM_getValue
@@ -29,6 +29,14 @@
         { label: '每日bing', value: 'https://uapis.cn/api/v1/image/bing-daily' },
         { label: '自定义图片', value: '__custom__' }
     ];
+
+    // URL 白名单：在 akile.ai/ 和 akile.ai/shop 下不生效
+    function isTargetUrl() {
+        const p = location.pathname;
+        if (p === '/' || p === '/shop') return false;
+        if (p.startsWith('/shop')) return false;
+        return true;
+    }
 
     // 读取背景图片：
     // - 未设置过（null）→ 使用默认图片
@@ -438,6 +446,7 @@
 
     // 注入全部样式（CSS 变量 + 背景 + 卡片 + 导航）
     function injectStyles() {
+        if (!applied) return; // URL 无效时不注入
         let style = document.getElementById('akile-glass-style');
         if (!style) {
             style = document.createElement('style');
@@ -532,7 +541,9 @@
             /* 仅当 card-content 嵌套在 status-card 内时透明，避免覆盖独立 card-content */
             .status-card .card-content,
             .chart-card .card-content,
-            [class*="panel-content" i] {
+            [class*="panel-content" i],
+            .ak-panel-title,
+            .ak-panel-title[data-v-03392556] {
                 background: transparent !important;
                 border: none !important;
                 box-shadow: none !important;
@@ -544,7 +555,10 @@
     }
 
     let lastTheme = null;
+    let applied = false; // 当前是否已应用毛玻璃样式（用于 SPA 路由切换时动态启用/禁用）
+
     function applyThemeIfChanged() {
+        if (!applied) return; // 未应用时不同步主题属性
         const cur = detectTheme();
         if (cur !== lastTheme) {
             lastTheme = cur;
@@ -552,11 +566,54 @@
         }
     }
 
-    function init() {
+    // 应用毛玻璃样式（仅在 URL 有效时）
+    function applyGlass() {
+        if (applied) return;
+        applied = true;
         injectStyles();
-        // 初始化主题
         lastTheme = detectTheme();
         document.documentElement.setAttribute('data-akile-theme', lastTheme);
+    }
+
+    // 移除毛玻璃样式（URL 切到无效路径时调用）
+    function removeGlass() {
+        if (!applied) return;
+        const style = document.getElementById('akile-glass-style');
+        if (style) style.remove();
+        document.documentElement.removeAttribute('data-akile-theme');
+        applied = false;
+        lastTheme = null;
+    }
+
+    // 根据 current URL 决定应用或移除
+    function handleUrlChange() {
+        if (isTargetUrl()) {
+            applyGlass();
+        } else {
+            removeGlass();
+        }
+    }
+
+    // 监听 SPA 路由变化（pushState / replaceState / popstate / hashchange）
+    function setupUrlListeners() {
+        const fire = () => setTimeout(handleUrlChange, 0);
+        const originalPushState = history.pushState;
+        const originalReplaceState = history.replaceState;
+        history.pushState = function () {
+            originalPushState.apply(this, arguments);
+            fire();
+        };
+        history.replaceState = function () {
+            originalReplaceState.apply(this, arguments);
+            fire();
+        };
+        window.addEventListener('popstate', fire);
+        window.addEventListener('hashchange', fire);
+    }
+
+    function init() {
+        // 设置 SPA 路由监听
+        setupUrlListeners();
 
         // 监听 html/body 的任意属性变化（不限定 class/data-theme）以响应站点主题切换
         const themeObserver = new MutationObserver(applyThemeIfChanged);
@@ -581,6 +638,9 @@
         if (document.head) {
             headObserver.observe(document.head, { childList: true, subtree: false });
         }
+
+        // 初始应用：基于当前 URL 决定是否启用毛玻璃
+        handleUrlChange();
     }
 
     if (document.head) {
