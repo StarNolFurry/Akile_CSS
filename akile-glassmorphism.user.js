@@ -30,11 +30,15 @@
         { label: '自定义图片', value: '__custom__' }
     ];
 
-    // URL 白名单：在 akile.ai/ 和 akile.ai/shop 下不生效
+    // URL 白名单：首页与购买页面（含语言前缀，如 /zh-cn/shop/server）不生效
     function isTargetUrl() {
-        const p = location.pathname;
-        if (p === '/' || p === '/shop') return false;
-        if (p.startsWith('/shop')) return false;
+        const segments = location.pathname.split('/').filter(Boolean);
+        // 根路径
+        if (segments.length === 0) return false;
+        // 语言前缀首页，如 /zh-cn、/en
+        if (segments.length === 1 && /^[a-z]{2}(-[a-z]{2,4})?$/i.test(segments[0])) return false;
+        // 购买页面，如 /shop、/zh-cn/shop/server
+        if (segments.includes('shop')) return false;
         return true;
     }
 
@@ -509,11 +513,49 @@
             nav[class*="layout" i],
             nav[class*="top" i],
             nav[class*="app" i],
-            footer[class*="layout" i] {
+            footer[class*="layout" i],
+            .arco-layout-header,
+            [class*="nav-bar" i],
+            [class*="navbar" i],
+            [class*="topbar" i],
+            [class*="top-bar" i],
+            [class*="app-header" i] {
                 background: var(--akile-nav-bg) !important;
                 backdrop-filter: blur(var(--akile-glass-blur)) saturate(180%) !important;
                 -webkit-backdrop-filter: blur(var(--akile-glass-blur)) saturate(180%) !important;
                 border-bottom: 1px solid var(--akile-glass-border) !important;
+            }
+
+            /* 顶部搜索框毛玻璃 */
+            [class*="search" i]:not(input) {
+                background: var(--akile-glass-bg) !important;
+                backdrop-filter: blur(var(--akile-glass-blur)) saturate(180%) !important;
+                -webkit-backdrop-filter: blur(var(--akile-glass-blur)) saturate(180%) !important;
+                border: 1px solid var(--akile-glass-border) !important;
+                border-radius: var(--akile-glass-radius) !important;
+                box-shadow: var(--akile-glass-shadow) !important;
+            }
+            /* 搜索框内部：输入框与子容器透明，避免叠出黑色块 */
+            [class*="search" i] > *,
+            [class*="search" i] input,
+            [class*="search" i] [class*="input" i] {
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+            }
+            /* 搜索框内图标：去掉图标底部的背景块 */
+            [class*="search" i] [class*="icon" i],
+            [class*="search" i] [class*="ico" i],
+            [class*="search" i] [class*="prefix" i],
+            [class*="search" i] svg {
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
             }
 
             /* 卡片毛玻璃效果 */
@@ -543,7 +585,12 @@
             .chart-card .card-content,
             [class*="panel-content" i],
             .ak-panel-title,
-            .ak-panel-title[data-v-03392556] {
+            .ak-panel-title[data-v-03392556],
+            /* 卡片标题行：去除独立框体，避免出现宽度不一的窄框 */
+            [class*="panel-title" i],
+            [class*="panel-head" i],
+            [class*="card-head" i],
+            [class*="card-title" i] {
                 background: transparent !important;
                 border: none !important;
                 box-shadow: none !important;
@@ -551,6 +598,30 @@
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
             }
+
+            /* 包裹卡片网格的外层大容器：隐形，避免出现外层大框
+               仅当容器直接包含网格行（arco-row）时才生效，避免误伤单张卡片 */
+            :is(${CARD_SELECTORS}):has(> .arco-row),
+            :is(${CARD_SELECTORS}):has(> * > .arco-row) {
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+            }
+
+            /* 嵌套在卡片内部的元素：去掉背景/边框，避免多层玻璃叠加成黑色块
+               只保留最外层卡片的玻璃底 */
+            :is(${CARD_SELECTORS}) :is(${CARD_SELECTORS}) {
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+            }
+
         `;
     }
 
