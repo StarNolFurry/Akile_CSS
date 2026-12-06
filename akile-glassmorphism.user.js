@@ -599,10 +599,13 @@
                 -webkit-backdrop-filter: none !important;
             }
 
-            /* 包裹卡片网格的外层大容器：隐形，避免出现外层大框
-               仅当容器直接包含网格行（arco-row）时才生效，避免误伤单张卡片 */
-            :is(${CARD_SELECTORS}):has(> .arco-row),
-            :is(${CARD_SELECTORS}):has(> * > .arco-row) {
+            /* 外层容器隐形：内部还包含卡片的元素判定为外层大框
+               :is() 特异性 (0,2,0) + :has() (0,1,0) = (0,3,0)，压过卡片毛玻璃的 (0,2,0)
+               只保留内部四张小卡片各自的毛玻璃 */
+            :is(${CARD_SELECTORS}):has(.arco-card),
+            :is(${CARD_SELECTORS}):has(.panel-card),
+            :is(${CARD_SELECTORS}):has(.status-card),
+            :is(${CARD_SELECTORS}):has(.ak-panel-title) {
                 background: transparent !important;
                 border: none !important;
                 box-shadow: none !important;
@@ -612,8 +615,22 @@
             }
 
             /* 嵌套在卡片内部的元素：去掉背景/边框，避免多层玻璃叠加成黑色块
-               只保留最外层卡片的玻璃底 */
-            :is(${CARD_SELECTORS}) :is(${CARD_SELECTORS}) {
+               只保留最外层卡片的玻璃底；
+               但位于网格列 / 弹性项内的卡片属于并列的独立卡片，保留各自玻璃 */
+            :is(${CARD_SELECTORS}) :is(${CARD_SELECTORS}):not(.arco-col *):not(.arco-space-item *) {
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+            }
+
+            /* 统计卡外层列表容器 arco-row.panel-card-list：隐形
+               重复写类名抬高特异性，压过上面 [class*="panel" i] 那档 (0,2,0) */
+            .panel-card-list.panel-card-list.panel-card-list,
+            [class*="card-list" i][class*="card-list" i][class*="card-list" i],
+            [class*="card-row" i][class*="card-row" i][class*="card-row" i] {
                 background: transparent !important;
                 border: none !important;
                 box-shadow: none !important;
